@@ -1,8 +1,7 @@
 use glam::Vec2;
-use iced::widget::shader::{self, Event};
-use iced::{Rectangle, mouse};
-
-use iced::{advanced::Shell, event::Status, mouse::Cursor};
+use iced::widget::shader::{self, Action};
+use iced::{Event, Rectangle, mouse};
+use iced::mouse::Cursor;
 
 use super::controls::{Controls, Message, MouseInteraction};
 use super::shader_primitive::FragmentShaderPrimitive;
@@ -35,23 +34,22 @@ impl shader::Program<Message> for FragmentShaderProgram {
     fn update(
         &self,
         state: &mut Self::State,
-        event: Event,
+        event: &Event,
         bounds: Rectangle,
         cursor: Cursor,
-        _shell: &mut Shell<'_, Message>,
-    ) -> (Status, Option<Message>) {
+    ) -> Option<Action<Message>> {
         // try capturing mouse wheel scrolled event
         match event {
             Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
                 if let Some(pos) = cursor.position_in(bounds) {
                     let pos = Vec2::new(pos.x, pos.y);
                     let delta = match delta {
-                        mouse::ScrollDelta::Lines { x: _, y } => y,
-                        mouse::ScrollDelta::Pixels { x: _, y } => y,
+                        mouse::ScrollDelta::Lines { x: _, y } => *y,
+                        mouse::ScrollDelta::Pixels { x: _, y } => *y,
                     };
-                    return (
-                        Status::Captured,
-                        Some(Message::ZoomDelta(pos, bounds, delta)),
+                    return Some(
+                        Action::publish(Message::ZoomDelta(pos, bounds, delta))
+                            .and_capture(),
                     );
                 }
             },
@@ -63,7 +61,7 @@ impl shader::Program<Message> for FragmentShaderProgram {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                     if let Some(pos) = cursor.position_over(bounds) {
                         *state = MouseInteraction::Panning(Vec2::new(pos.x, pos.y));
-                        return (Status::Captured, None);
+                        return Some(Action::capture());
                     }
                 }
                 _ => {}
@@ -76,12 +74,14 @@ impl shader::Program<Message> for FragmentShaderProgram {
                     let pos = Vec2::new(position.x, position.y);
                     let delta = pos - *prev_pos;
                     *state = MouseInteraction::Panning(pos);
-                    return (Status::Captured, Some(Message::PanningDelta(delta)));
+                    return Some(
+                        Action::publish(Message::PanningDelta(delta)).and_capture(),
+                    );
                 }
                 _ => {}
             },
         };
         // else ignore the event
-        (Status::Ignored, None)
+        None
     }
 }
